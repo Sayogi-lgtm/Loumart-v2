@@ -18,6 +18,13 @@ final class Request
         $this->jsonBody = is_array($decoded) ? $decoded : $_POST;
         return $this->jsonBody;
     }
-    public function user(): ?array { return isset($_SESSION['user']) && is_array($_SESSION['user']) ? $_SESSION['user'] : null; }
+    public function user(): ?array
+    {
+        return ($_SESSION['auth_provider'] ?? null) === 'google'
+            && isset($_SESSION['user'])
+            && is_array($_SESSION['user'])
+                ? $_SESSION['user']
+                : null;
+    }
     public function isSeller(): bool { return ($this->user()['role'] ?? null) === 'seller'; }
 }

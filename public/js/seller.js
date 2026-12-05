@@ -484,22 +484,40 @@ function updateSellerAuthUI() {
 function handleSellerAccountClick(event){event?.stopPropagation();if(currentSeller)document.getElementById('seller-account-dropdown')?.classList.toggle('hidden');else openSellerAuthModal();}
 function openSellerAuthModal(){document.getElementById('seller-account-dropdown')?.classList.add('hidden');const modal=document.getElementById('seller-auth-modal');modal?.classList.remove('hidden');modal?.classList.add('flex');}
 function closeSellerAuthModal(){const modal=document.getElementById('seller-auth-modal');modal?.classList.add('hidden');modal?.classList.remove('flex');}
-async function sellerLogin(payload,provider='email') {
-  try{
-    const result=await apiRequest('/api/auth/login',{method:'POST',body:JSON.stringify({...payload,role:'seller'})});
-    if(result.user?.role!=='seller'){await apiRequest('/api/auth/logout',{method:'POST',body:'{}'});throw new Error('Akun ini bukan akun penjual.');}
-    currentSeller={...result.user,provider};updateSellerAuthUI();closeSellerAuthModal();
-    showSellerToast(`Selamat datang di Seller Center, ${currentSeller.name}!`);
-    await loadDashboardData();
-  }catch(error){showSellerToast(error.message||'Login penjual gagal.','error');}
+function showSellerEmailVerification(result){
+  ['seller-google-btn'].forEach(id=>document.getElementById(id)?.classList.add('hidden'));
+  document.getElementById('seller-otp-form')?.classList.remove('hidden');
+  setText('seller-otp-email',result.email);
+  document.getElementById('seller-otp-code')?.focus();
+  showSellerToast('Kode verifikasi telah dikirim ke email Anda.');
 }
-function handleSellerEmailLogin(event){event.preventDefault();sellerLogin({email:document.getElementById('seller-login-email').value.trim(),password:document.getElementById('seller-login-password').value});}
+function cancelSellerEmailVerification(){
+  document.getElementById('seller-google-btn')?.classList.remove('hidden');
+  document.getElementById('seller-otp-form')?.classList.add('hidden');
+  const input=document.getElementById('seller-otp-code');if(input)input.value='';
+}
+async function finishSellerLogin(user,provider){
+  currentSeller={...user,provider};updateSellerAuthUI();closeSellerAuthModal();
+  cancelSellerEmailVerification();
+  showSellerToast(`Selamat datang di Seller Center, ${currentSeller.name}!`);
+  await loadDashboardData();
+}
+async function verifySellerEmailCode(event){
+  event.preventDefault();
+  try{
+    const result=await apiRequest('/api/auth/verify-email-code',{method:'POST',body:JSON.stringify({code:document.getElementById('seller-otp-code').value.trim()})});
+    await finishSellerLogin(result.user,'email');
+  }catch(error){showSellerToast(error.message||'Verifikasi kode gagal.','error');if(error.status===410||error.status===429)cancelSellerEmailVerification();}
+}
+async function resendSellerEmailCode(){
+  try{const result=await apiRequest('/api/auth/resend-email-code',{method:'POST',body:'{}'});setText('seller-otp-email',result.email);showSellerToast('Kode verifikasi baru telah dikirim.');}
+  catch(error){showSellerToast(error.message||'Kode gagal dikirim ulang.','error');}
+}
 async function handleSellerGoogleCredential(response){
   try{
     const result=await apiRequest('/api/auth/google',{method:'POST',body:JSON.stringify({credential:response.credential,context:'seller'})});
-    currentSeller={...result.user,provider:'google'};updateSellerAuthUI();closeSellerAuthModal();
-    showSellerToast(`Selamat datang di Seller Center, ${currentSeller.name}!`);
-    await loadDashboardData();
+    if(result.challenge==='email_otp'){showSellerEmailVerification(result);return;}
+    await finishSellerLogin(result.user,'google');
   }catch(error){showSellerToast(error.message||'Login Google penjual gagal.','error');}
 }
 async function initializeSellerGoogle(){
@@ -534,7 +552,7 @@ async function initializeSeller() {
   try{
     const result=await apiRequest('/api/auth/me');
     if(result.user?.role!=='seller'){openSellerAuthModal();return;}
-    currentSeller={...result.user,provider:'email'};updateSellerAuthUI();
+    currentSeller={...result.user,provider:'google'};updateSellerAuthUI();
     await loadDashboardData();
   }catch(_){openSellerAuthModal();}
 }
@@ -547,5 +565,5 @@ window.renderSalesReport=renderSalesReport;window.resetSalesFilters=resetSalesFi
 window.renderSellerDashboard=renderSellerDashboard;window.updateOrderStatus=updateOrderStatus;window.quickRestock=quickRestock;
 window.openProductModal=openProductModal;window.closeProductModal=closeProductModal;window.saveProductForm=saveProductForm;window.deleteProduct=deleteProduct;
 window.handleSellerAccountClick=handleSellerAccountClick;window.openSellerAuthModal=openSellerAuthModal;window.closeSellerAuthModal=closeSellerAuthModal;
-window.handleSellerEmailLogin=handleSellerEmailLogin;window.logoutSeller=logoutSeller;
+window.logoutSeller=logoutSeller;
 document.addEventListener('DOMContentLoaded',initializeSeller);

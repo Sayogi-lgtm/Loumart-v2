@@ -8,6 +8,14 @@ return [
     'app_name' => 'LouMart v2.0',
     'timezone' => 'Asia/Jakarta',
     'google_client_id' => getenv('GOOGLE_CLIENT_ID') ?: '',
+    'mail' => [
+        'host' => getenv('MAIL_HOST') ?: '',
+        'port' => (int)(getenv('MAIL_PORT') ?: 587),
+        'username' => getenv('MAIL_USERNAME') ?: '',
+        'password' => getenv('MAIL_PASSWORD') ?: '',
+        'from_email' => getenv('MAIL_FROM_EMAIL') ?: '',
+        'from_name' => getenv('MAIL_FROM_NAME') ?: 'LouMart',
+    ],
     'business' => [
         'shipping_cost' => 10000,
         'free_shipping_min' => 100000,

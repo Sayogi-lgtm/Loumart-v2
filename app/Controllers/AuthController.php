@@ -6,6 +6,7 @@ namespace App\Controllers;
 use App\Core\Request;
 use App\Core\Response;
 use App\Models\UserModel;
+use App\Services\EmailOtpService;
 use App\Services\GoogleAuthService;
 use PDO;
 use PDOException;
@@ -18,37 +19,10 @@ final class AuthController
     public function __construct(
         PDO $db,
         private GoogleAuthService $googleAuth,
+        private EmailOtpService $emailOtp,
         private string $googleClientId
     ) {
         $this->users = new UserModel($db);
-    }
-
-    public function login(Request $req): never
-    {
-        $data = $req->input();
-        if (isset($data['google_profile'])) {
-            Response::error('Login Google harus menggunakan token Google Identity Services.', 422);
-        }
-
-        $email = strtolower(trim((string)($data['email'] ?? '')));
-        $requestedRole = in_array($data['role'] ?? 'buyer', ['buyer', 'seller'], true)
-            ? (string)($data['role'] ?? 'buyer')
-            : 'buyer';
-        $user = $this->users->findByEmail($email);
-
-        if (
-            $user === null
-            || !is_string($user['password_hash'] ?? null)
-            || !password_verify((string)($data['password'] ?? ''), $user['password_hash'])
-        ) {
-            Response::error('Email atau password salah.', 401);
-        }
-        if (($user['role'] ?? null) !== $requestedRole) {
-            Response::error('Peran akun tidak sesuai.', 403);
-        }
-
-        $this->startUserSession($user);
-        Response::json(['user' => $this->publicUser($user)]);
     }
 
     public function googleLogin(Request $req): never
@@ -107,8 +81,82 @@ final class AuthController
             Response::error('Akses ditolak: akun Google ini bukan akun pembeli.', 403);
         }
 
+        $this->sendLoginCode($user);
+    }
+
+    public function verifyEmailCode(Request $req): never
+    {
+        $challenge = $_SESSION['email_otp'] ?? null;
+        if (!is_array($challenge) || !is_array($challenge['user'] ?? null)) {
+            Response::error('Sesi verifikasi tidak ditemukan. Silakan login kembali.', 410);
+        }
+        if ((int)($challenge['expires_at'] ?? 0) < time()) {
+            unset($_SESSION['email_otp']);
+            Response::error('Kode verifikasi sudah kedaluwarsa. Silakan login kembali.', 410);
+        }
+        if ((int)($challenge['attempts_left'] ?? 0) <= 0) {
+            unset($_SESSION['email_otp']);
+            Response::error('Batas percobaan kode terlampaui. Silakan login kembali.', 429);
+        }
+
+        $code = trim((string)($req->input()['code'] ?? ''));
+        if (!preg_match('/^\d{6}$/', $code) || !hash_equals((string)$challenge['code_hash'], hash('sha256', $code))) {
+            $_SESSION['email_otp']['attempts_left'] = (int)$challenge['attempts_left'] - 1;
+            Response::error('Kode verifikasi salah. Sisa percobaan: ' . $_SESSION['email_otp']['attempts_left'] . '.', 401);
+        }
+
+        $user = $challenge['user'];
+        unset($_SESSION['email_otp']);
         $this->startUserSession($user);
         Response::json(['user' => $this->publicUser($user)]);
+    }
+
+    public function resendEmailCode(): never
+    {
+        $challenge = $_SESSION['email_otp'] ?? null;
+        if (!is_array($challenge) || !is_array($challenge['user'] ?? null)) {
+            Response::error('Sesi verifikasi tidak ditemukan. Silakan login kembali.', 410);
+        }
+        $wait = 60 - (time() - (int)($challenge['sent_at'] ?? 0));
+        if ($wait > 0) {
+            Response::error("Tunggu {$wait} detik sebelum meminta kode baru.", 429);
+        }
+        $this->sendLoginCode($challenge['user']);
+    }
+
+    private function sendLoginCode(array $user): never
+    {
+        $email = strtolower(trim((string)($user['email'] ?? '')));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            Response::error('Alamat email akun tidak valid. Hubungi administrator.', 422);
+        }
+
+        $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        try {
+            $this->emailOtp->send($email, (string)($user['name'] ?? 'Pengguna LouMart'), $code);
+        } catch (Throwable $exception) {
+            Response::error($exception->getMessage() ?: 'Email kode verifikasi gagal dikirim.', 503);
+        }
+
+        $_SESSION['email_otp'] = [
+            'user' => $user,
+            'code_hash' => hash('sha256', $code),
+            'expires_at' => time() + 600,
+            'sent_at' => time(),
+            'attempts_left' => 5,
+        ];
+        session_regenerate_id(true);
+        Response::json([
+            'challenge' => 'email_otp',
+            'email' => $this->maskEmail($email),
+            'expires_in' => 600,
+        ]);
+    }
+
+    private function maskEmail(string $email): string
+    {
+        [$local, $domain] = explode('@', $email, 2);
+        return substr($local, 0, 1) . str_repeat('*', max(2, min(8, strlen($local) - 1))) . '@' . $domain;
     }
 
     public function config(): never
@@ -145,6 +193,7 @@ final class AuthController
     {
         session_regenerate_id(true);
         $_SESSION['user'] = $this->publicUser($user);
+        $_SESSION['auth_provider'] = 'google';
     }
 
     private function publicUser(array $user): array

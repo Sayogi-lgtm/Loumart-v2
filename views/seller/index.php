@@ -580,24 +580,19 @@
 
       <div id="seller-google-btn" class="min-h-[44px] flex justify-center"></div>
 
-      <div class="relative flex items-center py-0.5">
-        <div class="flex-grow border-t border-stone-200"></div>
-        <span class="flex-shrink mx-3 text-[11px] font-medium text-stone-400">atau gunakan email toko</span>
-        <div class="flex-grow border-t border-stone-200"></div>
-      </div>
+      <p class="text-center text-[11px] text-brand-muted">Jika Google meminta verifikasi di HP, ikuti instruksinya.</p>
 
-      <form onsubmit="handleSellerEmailLogin(event)" class="space-y-3.5 text-xs">
-        <div>
-          <label class="block font-semibold text-brand-roast mb-1">Email Mitra Penjual</label>
-          <input id="seller-login-email" type="email" required value="admin.cilandak@loumart.id" class="w-full rounded-xl border-orange-200 font-medium py-2.5 px-3.5">
+      <form id="seller-otp-form" onsubmit="verifySellerEmailCode(event)" class="hidden space-y-3.5 text-xs">
+        <div class="text-center space-y-1">
+          <h4 class="font-bold text-brand-roast">Verifikasi dua langkah</h4>
+          <p class="text-brand-muted">Masukkan kode 6 digit yang dikirim ke <strong id="seller-otp-email"></strong>.</p>
         </div>
-        <div>
-          <label class="block font-semibold text-brand-roast mb-1">Kata Sandi</label>
-          <input id="seller-login-password" type="password" required value="123456" class="w-full rounded-xl border-orange-200 font-medium py-2.5 px-3.5">
+        <input id="seller-otp-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="000000" class="w-full rounded-xl border-orange-200 text-center text-xl font-bold tracking-[0.4em] py-3">
+        <button type="submit" class="w-full bg-gradient-to-r from-[#EA580C] to-[#C2410C] text-white font-bold text-xs py-3.5 rounded-2xl shadow-warm-sm">Verifikasi &amp; Masuk</button>
+        <div class="flex justify-between text-[11px]">
+          <button type="button" onclick="resendSellerEmailCode()" class="font-semibold text-brand-primary">Kirim ulang kode</button>
+          <button type="button" onclick="cancelSellerEmailVerification()" class="text-brand-muted">Kembali</button>
         </div>
-        <button type="submit" class="w-full bg-gradient-to-r from-[#EA580C] to-[#C2410C] hover:from-[#C2410C] hover:to-[#9A3412] text-white font-bold text-xs py-3.5 rounded-2xl shadow-warm-sm transition">
-          Masuk ke Dashboard Penjual
-        </button>
       </form>
     </div>
   </div>

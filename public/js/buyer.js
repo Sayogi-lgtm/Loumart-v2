@@ -454,10 +454,37 @@ function closeAuthModal(){const modal=document.getElementById('auth-modal');moda
 async function handleBuyerGoogleCredential(response){
   try{
     const result=await apiRequest('/api/auth/google',{method:'POST',body:JSON.stringify({credential:response.credential,context:'buyer'})});
-    currentBuyer={...result.user,provider:'google'};
-    updateBuyerAuthUI();closeAuthModal();
-    showToast(`Berhasil masuk dengan Google sebagai ${currentBuyer.name}!`,'success');
+    if(result.challenge==='email_otp'){showBuyerEmailVerification(result);return;}
+    finishBuyerLogin(result.user,'google');
   }catch(error){showToast(error.message||'Login Google gagal.','error');}
+}
+function showBuyerEmailVerification(result){
+  ['buyer-google-btn'].forEach(id=>document.getElementById(id)?.classList.add('hidden'));
+  document.getElementById('buyer-otp-form')?.classList.remove('hidden');
+  setText('buyer-otp-email',result.email);
+  document.getElementById('buyer-otp-code')?.focus();
+  showToast('Kode verifikasi telah dikirim ke email Anda.','success');
+}
+function cancelBuyerEmailVerification(){
+  document.getElementById('buyer-google-btn')?.classList.remove('hidden');
+  document.getElementById('buyer-otp-form')?.classList.add('hidden');
+  const input=document.getElementById('buyer-otp-code');if(input)input.value='';
+}
+function finishBuyerLogin(user,provider){
+  currentBuyer={...user,provider};updateBuyerAuthUI();closeAuthModal();
+  cancelBuyerEmailVerification();
+  showToast(`Berhasil masuk sebagai ${currentBuyer.name}!`,'success');
+}
+async function verifyBuyerEmailCode(event){
+  event.preventDefault();
+  try{
+    const result=await apiRequest('/api/auth/verify-email-code',{method:'POST',body:JSON.stringify({code:document.getElementById('buyer-otp-code').value.trim()})});
+    finishBuyerLogin(result.user,'email');
+  }catch(error){showToast(error.message||'Verifikasi kode gagal.','error');if(error.status===410||error.status===429)cancelBuyerEmailVerification();}
+}
+async function resendBuyerEmailCode(){
+  try{const result=await apiRequest('/api/auth/resend-email-code',{method:'POST',body:'{}'});setText('buyer-otp-email',result.email);showToast('Kode verifikasi baru telah dikirim.','success');}
+  catch(error){showToast(error.message||'Kode gagal dikirim ulang.','error');}
 }
 async function initializeBuyerGoogle(){
   try{
@@ -480,13 +507,6 @@ async function initializeBuyerGoogle(){
     };
     waitForGoogle();
   }catch(error){showToast(error.message||'Konfigurasi Google Login gagal dimuat.','error');}
-}
-async function handleLoginSubmit(event){
-  event.preventDefault();
-  try{
-    const result=await apiRequest('/api/auth/login',{method:'POST',body:JSON.stringify({email:document.getElementById('login-email').value.trim(),password:document.getElementById('login-password').value})});
-    currentBuyer={...result.user,provider:'email'};updateBuyerAuthUI();closeAuthModal();showToast(`Selamat datang kembali, ${currentBuyer.name}!`,'success');
-  }catch(error){showToast(error.message||'Login gagal.','error');}
 }
 async function logoutUser(){
   try{await apiRequest('/api/auth/logout',{method:'POST',body:'{}'});currentBuyer=null;updateBuyerAuthUI();document.getElementById('account-dropdown')?.classList.add('hidden');showToast('Anda telah keluar dari akun pembeli.','success');}
@@ -533,7 +553,7 @@ async function initializeBuyer() {
   });
   const tasks=[loadProducts(),loadStore()];
   try{
-    const result=await apiRequest('/api/auth/me');currentBuyer={...result.user,provider:'email'};updateBuyerAuthUI();
+    const result=await apiRequest('/api/auth/me');currentBuyer={...result.user,provider:'google'};updateBuyerAuthUI();
   }catch(error){if(error.status!==401)showToast(error.message||'Sesi pengguna gagal dimuat.','error');}
   if(currentBuyer?.role==='buyer'){
     try{
@@ -553,7 +573,7 @@ window.changeCartQty=changeCartQty;window.toggleCartDrawer=toggleCartDrawer;wind
 window.detectUserGPS=detectUserGPS;window.handleQuickCheckout=handleQuickCheckout;window.renderOrderTracking=renderOrderTracking;
 window.handleAccountButtonClick=handleAccountButtonClick;window.openBuyerAuthModal=openBuyerAuthModal;
 window.closeAuthModal=closeAuthModal;
-window.handleLoginSubmit=handleLoginSubmit;window.logoutUser=logoutUser;window.copyVoucherCode=copyVoucherCode;
+window.logoutUser=logoutUser;window.copyVoucherCode=copyVoucherCode;
 window.openMyOrdersModal=openMyOrdersModal;window.closeMyOrdersModal=closeMyOrdersModal;window.selectMyOrder=selectMyOrder;
 window.toggleCsChat=toggleCsChat;window.sendQuickCsReply=sendQuickCsReply;window.handleCsChatSubmit=handleCsChatSubmit;
 
